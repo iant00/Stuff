@@ -28,3 +28,4 @@ output/
 *.points.md
 output.txt
 prompt.txt
+*_prompt.txt
