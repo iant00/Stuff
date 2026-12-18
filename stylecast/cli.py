@@ -160,4 +160,9 @@ def main(argv: list[str] | None = None) -> int:
 
     args.output.write_text(script if script.endswith("\n") else script + "\n", encoding="utf-8")
     log(f"Wrote {args.output} ({len(script.split())} words)")
+    if not args.quiet:
+        from .compare import measure, report
+
+        print("\n" + script.strip() + "\n")
+        print(report(measure(script), measure(sample)))
     return 0

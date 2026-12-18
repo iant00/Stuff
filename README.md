@@ -42,6 +42,14 @@ Useful options:
 | `--effort {low..max}` | Reasoning effort for the rewrite (default `high`) |
 | `--show-profile` | Print the measured style profile |
 
+After a run the CLI prints the script and a table comparing its sentence-length
+variance and vocabulary diversity (type-token ratio and the length-independent MATTR)
+with the sample. To measure any file on its own:
+
+```bash
+python -m stylecast.compare output.txt
+```
+
 A handy loop: run with `--points-only`, edit the bullets, then rerun with `--points-in`.
 
 ### Notes

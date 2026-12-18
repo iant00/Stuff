@@ -157,6 +157,23 @@ class PipelineTests(unittest.TestCase):
             pipeline.extract_points("draft", client=client)
 
 
+class CompareTests(unittest.TestCase):
+    def test_mattr_bounds(self):
+        from stylecast.compare import mattr
+
+        self.assertEqual(mattr(["a"] * 120), 1 / 50)
+        self.assertEqual(mattr([str(i) for i in range(120)]), 1.0)
+        self.assertEqual(mattr(["a", "b", "a"]), 2 / 3)
+
+    def test_variance(self):
+        from stylecast.compare import measure
+
+        st = measure("One two three. One two three four five six seven.")
+        self.assertEqual(st.sentences, 2)
+        self.assertEqual(st.mean_len, 5)
+        self.assertEqual(st.variance, 4)
+
+
 class CliTests(unittest.TestCase):
     def test_lint_only_needs_no_api(self):
         with tempfile.TemporaryDirectory() as d:
