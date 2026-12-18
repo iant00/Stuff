@@ -32,6 +32,8 @@ Useful options:
 | Option | What it does |
 |---|---|
 | `--style PATH` | Writing sample to imitate (default: `Sample`) |
+| `--ollama` | Run both stages on a local Ollama server (no API key) |
+| `--model NAME` | Model to use (default `claude-opus-5-5`, or `qwen2.5:7b` with `--ollama`) |
 | `--minutes N` | Target speaking length (about 130 words a minute) |
 | `--points-out PATH` | Also save the stage 1 bullets |
 | `--points-in PATH` | Skip stage 1 and use your own (edited) bullets |
@@ -40,7 +42,7 @@ Useful options:
 | `--prompt-only` | No API: write the Stage 2 prompt for any LLM |
 | `--no-lint` | Keep the raw stage 2 output |
 | `--max-transition-repeats N` | How often "However," / "Also," etc. may open a sentence (default 2) |
-| `--effort {low..max}` | Reasoning effort for the rewrite (default `high`) |
+| `--effort {low..max}` | Claude only: reasoning effort for the rewrite (default `high`) |
 | `--show-profile` | Print the measured style profile |
 
 After a run the CLI prints the script and a table comparing its sentence-length
@@ -53,7 +55,34 @@ python -m stylecast.compare output.txt
 
 A handy loop: run with `--points-only`, edit the bullets, then rerun with `--points-in`.
 
-### No API key? Use any LLM
+### No API key? Run it locally with Ollama
+
+With [Ollama](https://ollama.com) installed, both stages run on your own machine.
+Nothing extra to install: the client uses Python's built-in `urllib`, and the
+`anthropic` package isn't needed.
+
+```bash
+ollama pull qwen2.5:7b
+```
+```bash
+python -m stylecast --input examples/draft.txt --output output.txt --ollama
+```
+
+- `--model` picks another Ollama model (default `qwen2.5:7b`).
+- `--ollama-host` points at another server (default: `$OLLAMA_HOST`, else
+  `http://localhost:11434`). `--ollama-timeout` sets the wait per reply (default 900 s).
+- Stage 1 runs at `temperature: 0.2` so the key points stay faithful to the draft.
+- Stage 2 sends the same prompt Claude gets, with sampling options that widen the
+  vocabulary and break repetitive token chains: `temperature: 0.95`, `min_p: 0.08`,
+  `top_k: 60`, `repeat_penalty: 1.15`.
+- Each request also sets `num_ctx` from the prompt's size (Stage 2 gets 16,384 tokens).
+  Ollama's default window is smaller than the Stage 2 prompt, and Ollama silently
+  drops the start of a prompt that doesn't fit, which would cut off the style instructions.
+- The linter and comparison table run on the local model's output as usual.
+- If Ollama isn't running, or the model isn't pulled, the CLI says so and suggests
+  `ollama serve`, `ollama pull`, or `--prompt-only`.
+
+### No Ollama either? Use any LLM
 
 These two modes never call the API and don't need the `anthropic` package:
 
@@ -93,5 +122,6 @@ the comparison table against the sample.
 python -m unittest
 ```
 
-The tests cover the linter, the style profiler, and the request shape (with a fake client),
-so they need no API key.
+The tests cover the linter, the style profiler, the Claude request shape (with a fake
+client), and the Ollama backend against a fake `/api/chat` server on a local port, so they
+need neither an API key nor Ollama.
