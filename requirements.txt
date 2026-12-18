@@ -1,0 +1,3 @@
+# Runtime: Anthropic Python SDK (stages 1 and 2 call Claude).
+# 2.22+ is needed for server-side refusal fallbacks on the beta Messages API.
+anthropic>=2.22.0
