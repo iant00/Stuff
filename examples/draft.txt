@@ -1,0 +1,9 @@
+Remote work and team trust - draft notes
+
+So basically, since 2020 a lot of companies moved to remote or hybrid work. Moreover, a 2023 Microsoft Work Trend Index survey found that 85% of managers said hybrid work made it hard to be confident employees were productive, while 87% of employees said they were productive.
+
+Lots of companies responded by buying monitoring software — keystroke loggers, screenshot tools, "active time" dashboards. It is important to note that the software doesn't really measure output, it measures activity.
+
+When employees know they're being watched they start performing visibility instead of doing work: jiggling the mouse, sending messages late at night so they show up as active, booking meetings to look busy. Furthermore, people who feel watched report less trust in management and are more likely to look for another job.
+
+The better approach is to manage by outcomes: agree on clear goals, check results regularly, and give people autonomy over how they get there. At the end of the day, trust is something you build, not something you can install.

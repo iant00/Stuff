@@ -1,1 +1,63 @@
 # Stuff
+
+## stylecast: draft to spoken script, in your own voice
+
+A two-stage Python CLI for stylistic transfer.
+
+1. **Extract.** Claude reads the draft passed with `--input` and lists its key points as bullets.
+2. **Rewrite.** Claude turns those bullets into a spoken presentation script modeled on the
+   writing in [`Sample`](Sample): its sentence cadence, analytical vocabulary, and essay moves.
+   The tool measures the sample first (sentence-length mean and spread, paragraph size,
+   favorite sentence openers, recurring constructions such as "not X but Y", the verbs it uses
+   to frame evidence) and sends that profile along with the full sample text.
+3. **Lint.** A regex post-processor removes em-dashes, stock and over-repeated transitions,
+   filler words, and clichés, then writes the result to `--output`.
+
+### Setup
+
+```bash
+pip install -r requirements.txt
+```
+
+Credentials: `ant auth login`, or set `ANTHROPIC_API_KEY`.
+
+### Usage
+
+```bash
+python -m stylecast --input examples/draft.txt --output script.txt
+```
+
+Useful options:
+
+| Option | What it does |
+|---|---|
+| `--style PATH` | Writing sample to imitate (default: `Sample`) |
+| `--minutes N` | Target speaking length (about 130 words a minute) |
+| `--points-out PATH` | Also save the stage 1 bullets |
+| `--points-in PATH` | Skip stage 1 and use your own (edited) bullets |
+| `--points-only` | Run stage 1 only |
+| `--lint-only` | Run only the linter on `--input`; no API calls |
+| `--no-lint` | Keep the raw stage 2 output |
+| `--max-transition-repeats N` | How often "However," / "Also," etc. may open a sentence (default 2) |
+| `--effort {low..max}` | Reasoning effort for the rewrite (default `high`) |
+| `--show-profile` | Print the measured style profile |
+
+A handy loop: run with `--points-only`, edit the bullets, then rerun with `--points-in`.
+
+### Notes
+
+- Model: `claude-opus-5-5`, streamed, with adaptive thinking. Requests opt into the API's
+  server-side refusal fallback, so a request a safety classifier declines is retried on
+  Anthropic's recommended fallback model; if it is still declined the CLI exits with an error.
+- The sample and style profile are prompt-cached, so repeat runs within a few minutes cost less.
+- The linter keeps numeric ranges (`1990–1995`), the "not just X but Y" contrast, and
+  abbreviations such as "et al." intact. Word lists live at the top of `stylecast/linter.py`.
+
+### Tests
+
+```bash
+python -m unittest
+```
+
+The tests cover the linter, the style profiler, and the request shape (with a fake client),
+so they need no API key.
