@@ -1,6 +1,8 @@
 """Command-line entry point.
 
     python -m stylecast --input draft.txt --output script.txt
+    python -m stylecast --input draft.txt --output prompt.txt --prompt-only
+    python -m stylecast --input script.txt --output output.txt --local-only
 """
 
 from __future__ import annotations
@@ -35,8 +37,20 @@ def build_parser() -> argparse.ArgumentParser:
             "writing sample; a regex linter then cleans the result."
         ),
     )
-    p.add_argument("--input", "-i", required=True, type=Path, help="draft file to transform")
-    p.add_argument("--output", "-o", required=True, type=Path, help="where to write the script")
+    p.add_argument(
+        "--input",
+        "-i",
+        required=True,
+        type=Path,
+        help="draft to transform (with --local-only: an already-written script to lint)",
+    )
+    p.add_argument(
+        "--output",
+        "-o",
+        required=True,
+        type=Path,
+        help="where to write the result; with --prompt-only, '-' prints the prompt to stdout",
+    )
     p.add_argument(
         "--style",
         "-s",
@@ -71,9 +85,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="run stage 1 only and write the bullet points to --output",
     )
     mode.add_argument(
+        "--local-only",
+        "--rewrite-file",
         "--lint-only",
+        dest="local_only",
         action="store_true",
-        help="skip both stages and run only the linter on --input (no API calls)",
+        help=(
+            "no API: treat --input as an already-written script, lint it, save it to "
+            "--output, and print the style comparison against the sample"
+        ),
+    )
+    mode.add_argument(
+        "--prompt-only",
+        action="store_true",
+        help=(
+            "no API: write the exact Stage 2 prompt (style profile and sample embedded) to "
+            "--output for use with any LLM; uses --points-in if given, else the draft itself"
+        ),
     )
     mode.add_argument(
         "--no-lint", action="store_true", help="write the stage 2 output without linting"
@@ -93,14 +121,20 @@ def main(argv: list[str] | None = None) -> int:
 
     draft = _read(args.input, "input")
 
-    if args.lint_only:
-        cleaned, report = linter.lint(draft, max_repeats=args.max_transition_repeats)
+    if args.local_only:
+        sample = _read(args.style, "style sample")
+        cleaned, lint_report = linter.lint(draft, max_repeats=args.max_transition_repeats)
         args.output.write_text(cleaned, encoding="utf-8")
-        log(report.summary())
-        log(f"Wrote {args.output}")
+        log(lint_report.summary())
+        log(f"Wrote {args.output} ({len(cleaned.split())} words)")
+        if not args.quiet:
+            _print_result(cleaned, sample)
         return 0
 
-    # Imported here so --lint-only works without the anthropic package.
+    if args.prompt_only:
+        return _write_prompt(args, draft, log)
+
+    # Imported here so the no-API modes work without the anthropic package.
     import anthropic
 
     from . import pipeline
@@ -161,8 +195,47 @@ def main(argv: list[str] | None = None) -> int:
     args.output.write_text(script if script.endswith("\n") else script + "\n", encoding="utf-8")
     log(f"Wrote {args.output} ({len(script.split())} words)")
     if not args.quiet:
-        from .compare import measure, report
+        _print_result(script, sample)
+    return 0
 
-        print("\n" + script.strip() + "\n")
-        print(report(measure(script), measure(sample)))
+
+def _print_result(script: str, sample: str) -> None:
+    """Print the script, then how its style measures against the sample."""
+    from .compare import measure, report
+
+    print("\n" + script.strip() + "\n")
+    print(report(measure(script), measure(sample)))
+
+
+def _write_prompt(args: argparse.Namespace, draft: str, log) -> int:
+    """Write the Stage 2 prompt for use with any LLM. Needs no API key."""
+    from . import prompts
+
+    sample = _read(args.style, "style sample")
+    profile = build_profile(sample).render()
+    if args.show_profile:
+        log(profile)
+
+    system = prompts.rewrite_system_blocks(profile, sample)
+    if args.points_in:
+        points = prompts.parse_bullets(_read(args.points_in, "points file"))
+        if not points:
+            sys.exit(f"error: no bullet points found in {args.points_in}")
+        user = prompts.rewrite_user_message(points, args.minutes)
+        source = f"{len(points)} key points from {args.points_in}"
+    else:
+        user = prompts.rewrite_user_message_from_draft(draft, args.minutes)
+        source = f"the draft in {args.input} (key-point extraction folded into the prompt)"
+
+    text = prompts.render_prompt(system, user)
+    if str(args.output) == "-":
+        sys.stdout.write(text)
+    else:
+        args.output.write_text(text, encoding="utf-8")
+        log(f"Wrote Stage 2 prompt to {args.output} ({len(text.split())} words), built from {source}.")
+        log(
+            "Paste it into any LLM (the SYSTEM PROMPT part as the system/instructions if the "
+            "tool has that field), save the reply, then run:\n"
+            f"  python -m stylecast --input <reply.txt> --output output.txt --local-only"
+        )
     return 0

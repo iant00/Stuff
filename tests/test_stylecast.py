@@ -1,3 +1,7 @@
+import contextlib
+import io
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -181,6 +185,78 @@ class CliTests(unittest.TestCase):
             src.write_text("Moreover, it is \u2014 basically \u2014 done.", encoding="utf-8")
             self.assertEqual(main(["-i", str(src), "-o", str(dst), "--lint-only", "-q"]), 0)
             self.assertEqual(dst.read_text(encoding="utf-8"), "It is, done.\n")
+
+
+class NoApiModeTests(unittest.TestCase):
+    def run_cli(self, *args):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            code = main(list(args))
+        return code, buf.getvalue()
+
+    def test_local_only_lints_saves_and_compares(self):
+        for flag in ("--local-only", "--rewrite-file"):
+            with tempfile.TemporaryDirectory() as d:
+                src, dst = Path(d, "in.txt"), Path(d, "out.txt")
+                src.write_text("Moreover, the light works \u2014 truly. Yet they reject it.")
+                code, out = self.run_cli("-i", str(src), "-o", str(dst), flag)
+                self.assertEqual(code, 0)
+                self.assertEqual(dst.read_text(), "The light works. Yet they reject it.\n")
+                self.assertIn("The light works.", out)
+                self.assertIn("Sentence-length variance", out)
+                self.assertIn("MATTR", out)
+
+    def test_prompt_only_from_points_matches_api_request(self):
+        from stylecast import prompts
+
+        with tempfile.TemporaryDirectory() as d:
+            draft, pts, dst = Path(d, "d.txt"), Path(d, "p.md"), Path(d, "prompt.txt")
+            draft.write_text("ignored draft")
+            pts.write_text("- First claim.\n- Second claim.\n")
+            code, _ = self.run_cli(
+                "-i", str(draft), "-o", str(dst), "--prompt-only", "--points-in", str(pts),
+                "--minutes", "3",
+            )
+            self.assertEqual(code, 0)
+            text = dst.read_text()
+        sample = SAMPLE.read_text(encoding="utf-8")
+        profile = build_profile(sample).render()
+        expected = prompts.render_prompt(
+            prompts.rewrite_system_blocks(profile, sample),
+            prompts.rewrite_user_message(["First claim.", "Second claim."], 3),
+        )
+        self.assertEqual(text, expected)
+        self.assertIn(prompts.REWRITE_SYSTEM, text)
+        self.assertIn("MEASURED STYLE PROFILE", text)
+        self.assertIn(sample.strip()[:200], text)
+        self.assertIn("about 390 words", text)
+        self.assertNotIn("ignored draft", text)
+
+    def test_prompt_only_from_draft_to_stdout(self):
+        with tempfile.TemporaryDirectory() as d:
+            draft = Path(d, "d.txt")
+            draft.write_text("Remote work changed trust.")
+            code, out = self.run_cli("-i", str(draft), "-o", "-", "--prompt-only")
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith("===== SYSTEM PROMPT ====="))
+        self.assertIn("<draft>\nRemote work changed trust.\n</draft>", out)
+        self.assertIn("One idea per bullet", out)
+        self.assertIn("Output only the script, not the list.", out)
+
+    def test_no_api_modes_run_without_anthropic_installed(self):
+        code = (
+            "import sys; sys.modules['anthropic'] = None\n"
+            "from stylecast.cli import main\n"
+            f"main(['-i', {str(SAMPLE)!r}, '-o', '-', '--prompt-only'])\n"
+            "import tempfile, os\n"
+            "out = os.path.join(tempfile.mkdtemp(), 'o.txt')\n"
+            f"main(['-i', {str(SAMPLE)!r}, '-o', out, '--local-only', '-q'])\n"
+        )
+        r = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True,
+            cwd=SAMPLE.parent,
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
 
 
 if __name__ == "__main__":

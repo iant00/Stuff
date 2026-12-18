@@ -26,3 +26,5 @@ env/
 output/
 *.script.txt
 *.points.md
+output.txt
+prompt.txt

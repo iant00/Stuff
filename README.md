@@ -36,7 +36,8 @@ Useful options:
 | `--points-out PATH` | Also save the stage 1 bullets |
 | `--points-in PATH` | Skip stage 1 and use your own (edited) bullets |
 | `--points-only` | Run stage 1 only |
-| `--lint-only` | Run only the linter on `--input`; no API calls |
+| `--local-only` | No API: lint an already-written script, save it, print the comparison |
+| `--prompt-only` | No API: write the Stage 2 prompt for any LLM |
 | `--no-lint` | Keep the raw stage 2 output |
 | `--max-transition-repeats N` | How often "However," / "Also," etc. may open a sentence (default 2) |
 | `--effort {low..max}` | Reasoning effort for the rewrite (default `high`) |
@@ -51,6 +52,31 @@ python -m stylecast.compare output.txt
 ```
 
 A handy loop: run with `--points-only`, edit the bullets, then rerun with `--points-in`.
+
+### No API key? Use any LLM
+
+These two modes never call the API and don't need the `anthropic` package:
+
+```bash
+python -m stylecast --input examples/draft.txt --output prompt.txt --prompt-only
+```
+
+`--prompt-only` writes the exact Stage 2 prompt: the rewrite instructions, the measured
+style profile, the full `Sample` text, and your content. Paste it into any chatbot (if
+it has a system or instructions field, the `SYSTEM PROMPT` part goes there). With
+`--points-in bullets.md`, the prompt holds your bullets, the same request the CLI would
+send to Claude. Without it, the draft goes in and key-point extraction is folded into
+the prompt. Use `--output -` to print it instead.
+
+Save the chatbot's reply, then clean it and measure it:
+
+```bash
+python -m stylecast --input reply.txt --output output.txt --local-only
+```
+
+`--local-only` (alias `--rewrite-file`; the old `--lint-only` still works) runs the
+linter on an already-written script, saves it to `--output`, and prints the script and
+the comparison table against the sample.
 
 ### Notes
 
